@@ -220,3 +220,21 @@ def recuperar_abandonadas(
         retomadas=sorted(int(linha.id) for linha in linhas if linha.estado == "pronta"),
         em_quarentena=sorted(int(linha.id) for linha in linhas if linha.estado == "falhou"),
     )
+
+
+def liberar_tarefa(conexao: Connection, tarefa_id: int, epoca: int) -> bool:
+    """Devolve uma tarefa específica desta época para ``pronta``.
+
+    Usada no encerramento por travamento para as tarefas de workers saudáveis:
+    não conta travamento e não consome a execução interrompida (D-46).
+    """
+    resultado = conexao.execute(
+        text(
+            "UPDATE principal.tarefa "
+            "   SET estado = 'pronta', epoca_dono = NULL, lease_ate = NULL, "
+            "       tentativas = GREATEST(tentativas - 1, 0) "
+            " WHERE id = :id AND estado = 'executando' AND epoca_dono = :epoca"
+        ),
+        {"id": tarefa_id, "epoca": epoca},
+    )
+    return resultado.rowcount == 1
