@@ -7,6 +7,9 @@ A cada ciclo:
 2. grava o arquivo de heartbeat (escrita atômica), lido pela supervisão do
    sistema operacional.
 
+Antes disso, confere a idade do heartbeat de cada componente ativo contra o
+seu limite (tabela 8.2). Componente travado é fatal (código 20).
+
 Se a gravação no banco falhar, o arquivo não é atualizado: um vigia vivo que não
 consegue mais falar com o banco deixa de parecer saudável para o sistema
 operacional. Época vencida é fatal (código 21).
@@ -15,12 +18,13 @@ operacional. Época vencida é fatal (código 21).
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 
 from sqlalchemy import Engine
 
 from assistente_pedagogico.banco.epoca import eh_epoca_vencida
+from assistente_pedagogico.configuracao import LimiteComponente
 from assistente_pedagogico.operacao.batimentos import Batimentos
 from assistente_pedagogico.operacao.inicializacao import CodigoSaida
 from assistente_pedagogico.operacao.logs import obter_logger
@@ -44,7 +48,17 @@ class Vigia:
         parar: threading.Event,
         ao_falhar: AoFalhar,
         intervalo_s: float,
+        limites: Mapping[str, LimiteComponente] | None = None,
+        ativos: Collection[str] = (),
+        relogio: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._limites = dict(limites or {})
+        desconhecidos = set(ativos) - set(self._limites)
+        if desconhecidos:
+            raise ValueError(f"componentes ativos sem limite: {sorted(desconhecidos)}")
+        self._ativos = tuple(ativos)
+        self._relogio = relogio
+        self._inicio = relogio()
         self._motor = motor
         self._epoca = epoca
         self._batimentos = batimentos
@@ -55,6 +69,17 @@ class Vigia:
         self._thread = threading.Thread(target=self._laco, name=COMPONENTE, daemon=True)
 
     # --- etapas do ciclo ------------------------------------------------
+
+    def componente_travado(self) -> tuple[str, float] | None:
+        """Primeiro componente ativo cujo heartbeat passou do limite, e a idade."""
+        desde_o_inicio = self._relogio() - self._inicio
+        for componente in self._ativos:
+            limite = self._limites[componente].limite_s
+            idade = self._batimentos.idade_s(componente)
+            atraso = desde_o_inicio if idade is None else idade
+            if atraso > limite:
+                return componente, atraso
+        return None
 
     def persistir_batimentos(self) -> None:
         """Grava todos os heartbeats numa única transação, com a época declarada."""
@@ -77,6 +102,14 @@ class Vigia:
     def verificar_uma_vez(self) -> bool:
         """Um ciclo do vigia. True se todas as etapas tiveram sucesso."""
         self._batimentos.registrar(COMPONENTE)
+        travado = self.componente_travado()
+        if travado is not None:
+            componente, atraso = travado
+            _log.error("componente_travado", componente=componente, atraso_s=round(atraso, 1))
+            self._ao_falhar(
+                CodigoSaida.TRAVAMENTO, f"{componente} sem heartbeat há {atraso:.0f} s", componente
+            )
+            return False
         try:
             self.persistir_batimentos()
         except Exception as erro:

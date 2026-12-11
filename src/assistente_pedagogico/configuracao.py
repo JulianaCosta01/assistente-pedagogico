@@ -100,6 +100,7 @@ class ConfiguracaoRuntime(BaseSettings):
 
     componentes: dict[str, LimiteComponente] = Field(default_factory=lambda: dict(LIMITES_PADRAO))
     lease_s: float = Field(default=1200, gt=0)
+    intervalo_vigia_s: float = Field(default=5, gt=0)
     limite_salto_relogio_s: float = Field(default=120, gt=0)
     espera_banco_max_s: float = Field(default=300, gt=0)
     espaco_minimo_mb: int = Field(default=500, ge=0)

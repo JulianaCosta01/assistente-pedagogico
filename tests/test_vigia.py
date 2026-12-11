@@ -1,12 +1,14 @@
 """Testes do vigia (D-47, D-50)."""
 
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 
+from assistente_pedagogico.configuracao import LimiteComponente
 from assistente_pedagogico.operacao.batimentos import Batimentos
 from assistente_pedagogico.operacao.inicializacao import CodigoSaida
 from assistente_pedagogico.operacao.vigia import NOME_ARQUIVO_HEARTBEAT, Vigia
@@ -29,7 +31,13 @@ def instancia(
 
 
 def _vigia(
-    i: InstanciaDeTeste, batimentos: Batimentos, pasta: Path, falhas: Falhas, **extras: object
+    i: InstanciaDeTeste,
+    batimentos: Batimentos,
+    pasta: Path,
+    falhas: Falhas,
+    limites: dict[str, LimiteComponente] | None = None,
+    ativos: tuple[str, ...] = (),
+    relogio: Callable[[], float] = time.monotonic,
 ) -> Vigia:
     return Vigia(
         i.motor,
@@ -39,7 +47,9 @@ def _vigia(
         threading.Event(),
         lambda codigo, motivo, componente: falhas.append((codigo, motivo, componente)),
         0.05,
-        **extras,
+        limites=limites,
+        ativos=ativos,
+        relogio=relogio,
     )
 
 
@@ -104,3 +114,105 @@ def test_epoca_vencida_e_fatal_e_nao_atualiza_o_arquivo(
 def test_falha_no_arquivo_e_informada(instancia: InstanciaDeTeste, tmp_path: Path) -> None:
     vigia = _vigia(instancia, Batimentos(), tmp_path / "inexistente", [])
     assert vigia.verificar_uma_vez() is False
+
+
+# --------------------------------------------------------------------------
+# Limites por componente
+# --------------------------------------------------------------------------
+
+
+LIMITES = {
+    "agendador": LimiteComponente(intervalo_s=1, limite_s=10),
+    "geracao": LimiteComponente(intervalo_s=1, limite_s=60),
+}
+
+
+class Relogio:
+    def __init__(self) -> None:
+        self.agora = 1000.0
+
+    def __call__(self) -> float:
+        return self.agora
+
+
+def _vigia_com_limites(
+    i: InstanciaDeTeste, pasta: Path, falhas: Falhas, relogio: Relogio
+) -> tuple[Vigia, Batimentos]:
+    batimentos = Batimentos(relogio=relogio)
+    vigia = _vigia(
+        i,
+        batimentos,
+        pasta,
+        falhas,
+        limites=LIMITES,
+        ativos=("agendador", "geracao"),
+        relogio=relogio,
+    )
+    return vigia, batimentos
+
+
+def test_componentes_dentro_do_limite(instancia: InstanciaDeTeste, tmp_path: Path) -> None:
+    relogio = Relogio()
+    falhas: Falhas = []
+    vigia, batimentos = _vigia_com_limites(instancia, tmp_path, falhas, relogio)
+    batimentos.registrar("agendador")
+    batimentos.registrar("geracao")
+    relogio.agora += 9
+    assert vigia.verificar_uma_vez() is True
+    assert falhas == []
+
+
+def test_componente_atrasado_e_travamento(instancia: InstanciaDeTeste, tmp_path: Path) -> None:
+    relogio = Relogio()
+    falhas: Falhas = []
+    vigia, batimentos = _vigia_com_limites(instancia, tmp_path, falhas, relogio)
+    batimentos.registrar("agendador")
+    batimentos.registrar("geracao")
+    relogio.agora += 11  # agendador passou de 10 s; geração ainda dentro de 60 s
+
+    assert vigia.verificar_uma_vez() is False
+    [(codigo, _motivo, componente)] = falhas
+    assert codigo is CodigoSaida.TRAVAMENTO
+    assert componente == "agendador"
+    assert not vigia.arquivo_heartbeat.exists(), "travado: o arquivo não é atualizado"
+
+
+def test_componente_ativo_que_nunca_bateu_e_travamento_apos_o_limite(
+    instancia: InstanciaDeTeste, tmp_path: Path
+) -> None:
+    relogio = Relogio()
+    falhas: Falhas = []
+    vigia, batimentos = _vigia_com_limites(instancia, tmp_path, falhas, relogio)
+    batimentos.registrar("agendador")
+    relogio.agora += 30
+    batimentos.registrar("agendador")
+    assert vigia.verificar_uma_vez() is True  # geração ainda dentro de 60 s
+    relogio.agora += 31
+    batimentos.registrar("agendador")
+    assert vigia.verificar_uma_vez() is False
+    assert [componente for _, _, componente in falhas] == ["geracao"]
+
+
+def test_componente_inativo_nao_e_cobrado(instancia: InstanciaDeTeste, tmp_path: Path) -> None:
+    relogio = Relogio()
+    falhas: Falhas = []
+    batimentos = Batimentos(relogio=relogio)
+    vigia = _vigia(
+        instancia,
+        batimentos,
+        tmp_path,
+        falhas,
+        limites=LIMITES,
+        ativos=("agendador",),
+        relogio=relogio,
+    )
+    batimentos.registrar("agendador")
+    relogio.agora += 5
+    assert vigia.verificar_uma_vez() is True
+
+
+def test_componente_ativo_sem_limite_e_recusado(
+    instancia: InstanciaDeTeste, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="sem limite"):
+        _vigia(instancia, Batimentos(), tmp_path, [], limites=LIMITES, ativos=("envio",))
