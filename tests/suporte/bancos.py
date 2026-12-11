@@ -34,6 +34,30 @@ def _nome_unico(prefixo: str) -> str:
     return f"{prefixo}_{uuid.uuid4().hex[:12]}"
 
 
+def criar_tabela_protegida(
+    cluster: ClusterPostgres,
+    banco: str,
+    nome: str = "registro_teste",
+    papeis_escrita: tuple[str, ...] = ("app_assistente",),
+) -> str:
+    """Cria, como as migrações fazem, uma tabela de estado protegida pelo fencing."""
+    tabela = sql.Identifier("principal", nome)
+    with cluster.conectar("app_migracao", banco) as c:
+        c.execute("SET ROLE app_dono")
+        c.execute(
+            sql.SQL(
+                "CREATE TABLE {} (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, valor text)"
+            ).format(tabela)
+        )
+        c.execute(
+            sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON {} TO {}").format(
+                tabela, sql.SQL(", ").join(sql.Identifier(p) for p in papeis_escrita)
+            )
+        )
+        c.execute("SELECT principal.proteger_tabela_estado(%s::regclass)", (f"principal.{nome}",))
+    return f"principal.{nome}"
+
+
 def remover_banco(cluster: ClusterPostgres, nome: str) -> None:
     with cluster.conectar() as c:
         c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome)))
