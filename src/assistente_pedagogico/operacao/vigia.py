@@ -7,8 +7,14 @@ A cada ciclo:
 2. grava o arquivo de heartbeat (escrita atômica), lido pela supervisão do
    sistema operacional.
 
-Antes disso, confere a idade do heartbeat de cada componente ativo contra o
-seu limite (tabela 8.2). Componente travado é fatal (código 20).
+Antes disso, no intervalo do verificador, confere a trava e a época (D-47).
+Ao detectar a perda, interrompe imediatamente novas operações
+(``ao_perder_trava``) e só então solicita o encerramento (código 21). Entre a
+perda da trava e o incremento da época pela nova instância, o banco ainda aceita
+a época antiga: nessa janela, a proteção é a parada imediata.
+
+Também confere a idade do heartbeat de cada componente ativo contra o seu
+limite (tabela 8.2). Componente travado é fatal (código 20).
 
 Se a gravação no banco falhar, o arquivo não é atualizado: um vigia vivo que não
 consegue mais falar com o banco deixa de parecer saudável para o sistema
@@ -21,9 +27,10 @@ import time
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from assistente_pedagogico.banco.epoca import eh_epoca_vencida
+from assistente_pedagogico.banco.trava import TravaInstancia
 from assistente_pedagogico.configuracao import LimiteComponente
 from assistente_pedagogico.operacao.batimentos import Batimentos
 from assistente_pedagogico.operacao.inicializacao import CodigoSaida
@@ -33,6 +40,7 @@ from assistente_pedagogico.operacao.registros import registrar_heartbeat
 _log = obter_logger("vigia")
 
 COMPONENTE = "vigia"
+COMPONENTE_TRAVA = "verificador_trava"
 NOME_ARQUIVO_HEARTBEAT = "vigia.heartbeat"
 
 AoFalhar = Callable[[CodigoSaida, str, str | None], None]
@@ -51,7 +59,14 @@ class Vigia:
         limites: Mapping[str, LimiteComponente] | None = None,
         ativos: Collection[str] = (),
         relogio: Callable[[], float] = time.monotonic,
+        trava: TravaInstancia | None = None,
+        intervalo_trava_s: float = 30.0,
+        ao_perder_trava: Callable[[], None] | None = None,
     ) -> None:
+        self._trava = trava
+        self._intervalo_trava = intervalo_trava_s
+        self._ao_perder_trava = ao_perder_trava
+        self._ultima_verificacao_trava: float | None = None
         self._limites = dict(limites or {})
         desconhecidos = set(ativos) - set(self._limites)
         if desconhecidos:
@@ -69,6 +84,35 @@ class Vigia:
         self._thread = threading.Thread(target=self._laco, name=COMPONENTE, daemon=True)
 
     # --- etapas do ciclo ------------------------------------------------
+
+    def verificar_trava_e_epoca(self) -> str | None:
+        """Devolve o motivo da perda, ou None se a trava e a época estão íntegras."""
+        if self._trava is None:
+            return None
+        self._batimentos.registrar(COMPONENTE_TRAVA)
+        if not self._trava.verificar():
+            return "perda da conexão da trava de instância"
+        try:
+            with self._motor.connect() as conexao:
+                atual = conexao.execute(
+                    text("SELECT epoca FROM principal.controle_instancia WHERE id = 1")
+                ).scalar_one()
+        except Exception as erro:
+            _log.warning("vigia_falha_ao_ler_a_epoca", erro=type(erro).__name__)
+            return None  # banco indisponível: o watchdog do SO deixa de ser alimentado
+        if int(atual) != self._epoca:
+            return f"época trocada no banco: {atual} (esta instância: {self._epoca})"
+        return None
+
+    def _verificacao_da_trava_devida(self) -> bool:
+        agora = self._relogio()
+        if (
+            self._ultima_verificacao_trava is None
+            or agora - self._ultima_verificacao_trava >= self._intervalo_trava
+        ):
+            self._ultima_verificacao_trava = agora
+            return True
+        return False
 
     def componente_travado(self) -> tuple[str, float] | None:
         """Primeiro componente ativo cujo heartbeat passou do limite, e a idade."""
@@ -102,6 +146,14 @@ class Vigia:
     def verificar_uma_vez(self) -> bool:
         """Um ciclo do vigia. True se todas as etapas tiveram sucesso."""
         self._batimentos.registrar(COMPONENTE)
+        if self._verificacao_da_trava_devida():
+            perda = self.verificar_trava_e_epoca()
+            if perda is not None:
+                if self._ao_perder_trava is not None:
+                    self._ao_perder_trava()  # parar novas operações antes de tudo
+                _log.error("trava_ou_epoca_perdida", motivo=perda)
+                self._ao_falhar(CodigoSaida.PERDA_DA_TRAVA_OU_EPOCA, perda, COMPONENTE_TRAVA)
+                return False
         travado = self.componente_travado()
         if travado is not None:
             componente, atraso = travado
