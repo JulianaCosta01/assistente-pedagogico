@@ -33,3 +33,17 @@ registro que substitui o anterior.
 | D-25 | [Cluster PostgreSQL temporário para testes de integração](d-25-cluster-temporario-para-testes.md) | Aprovada |
 | D-26 | [PostgreSQL 16](d-26-postgresql-16.md) | Aprovada |
 | D-27 | [Validação da D-22 distribuída por etapa](d-27-validacao-da-d22-por-etapa.md) | Aprovada |
+| D-28 | [Comando de linha `assistente`](d-28-comando-de-linha.md) | Aprovada |
+| D-29 | [Registro de tipos de tarefa no código](d-29-registro-de-tipos-de-tarefa.md) | Aprovada |
+| D-30 | [Política padrão de tentativas](d-30-politica-de-tentativas.md) | Aprovada |
+| D-31 | [Tarefa vencida sem antecipar a mensageria](d-31-tarefa-vencida.md) | Aprovada |
+| D-32 | [Registro de incidentes com alternativa local](d-32-registro-de-incidentes.md) | Aprovada |
+| D-33 | [Alertas registrados e deduplicados, sem entrega](d-33-alertas-deduplicados.md) | Aprovada |
+| D-34 | [Códigos de saída do serviço](d-34-codigos-de-saida.md) | Aprovada |
+| D-35 | [Quarentena de tarefas que derrubam o processo](d-35-quarentena.md) | Aprovada |
+| D-36 | [Verificação da versão do schema na inicialização](d-36-versao-do-schema.md) | Aprovada |
+| D-37 | [Integração com systemd e serviço do Windows](d-37-integracao-com-o-sistema-operacional.md) | Aprovada |
+| D-38 | [Limites e intervalos configuráveis](d-38-configuracao-do-runtime.md) | Aprovada |
+| D-39 | [Fuso horário pela base IANA, com `tzdata` no Windows](d-39-fuso-horario-iana.md) | Aprovada |
+| D-40 | [Barreira entre a recuperação e os workers](d-40-barreira-de-recuperacao.md) | Aprovada |
+| D-41 | [Encerramento de descendentes no Windows com Job Objects](d-41-job-objects-no-windows.md) | Aprovada |
