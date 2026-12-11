@@ -3,6 +3,7 @@
 import socket
 import sys
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -178,3 +179,16 @@ def test_nao_alimenta_com_componente_travado_nem_depois(
     batimentos.registrar("geracao")  # mesmo que volte, o watchdog não é mais alimentado
     assert vigia.verificar_uma_vez() is False
     assert alimentacoes == []
+
+
+@linux
+def test_receptor_que_nao_le_nao_bloqueia(receptor: socket.socket) -> None:
+    """O systemd sempre lê; se não ler, o envio desiste em vez de travar o serviço."""
+    for _ in range(5000):
+        inicio = time.monotonic()
+        if not systemd.enviar("WATCHDOG=1"):
+            break
+    else:
+        pytest.fail("a fila do socket nunca encheu")
+    # o envio que encontrou a fila cheia desistiu depois do timeout, sem travar
+    assert time.monotonic() - inicio < systemd.TIMEOUT_ENVIO_S + 1

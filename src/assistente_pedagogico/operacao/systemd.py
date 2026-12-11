@@ -14,6 +14,8 @@ from assistente_pedagogico.operacao.logs import obter_logger
 
 _log = obter_logger("systemd")
 
+TIMEOUT_ENVIO_S = 1.0
+
 if sys.platform == "win32":
 
     def enviar(mensagem: str) -> bool:
@@ -38,6 +40,9 @@ else:
             return False
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as conexao:
+                # Nunca bloquear: um receptor que não lê não pode travar o vigia
+                # nem o encerramento.
+                conexao.settimeout(TIMEOUT_ENVIO_S)
                 conexao.connect(endereco)
                 conexao.sendall(mensagem.encode("utf-8"))
         except OSError as erro:
