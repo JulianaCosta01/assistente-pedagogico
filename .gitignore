@@ -1,0 +1,79 @@
+# ============================================================
+# Assistente Pedagógico — arquivos que NUNCA entram no Git
+# Regra D-17: nada de credenciais, dados reais ou temporários.
+# ============================================================
+
+# --- Credenciais e segredos ---------------------------------
+.env
+*.env
+.env.*
+!.env.exemplo
+*.pem
+*.key
+*.p12
+*.pfx
+segredos/
+credenciais/
+*credenciais*.json
+*secret*.json
+
+# --- Dados reais (escolas, professora, acervo) ---------------
+# Modelos das escolas, planejamentos e materiais são dados
+# institucionais. Testes usam apenas fixtures fictícias em
+# tests/fixtures/.
+acervo/
+dados/
+saidas/
+modelos_reais/
+planejamentos/
+*.docx
+*.doc
+*.odt
+*.pdf
+!tests/fixtures/**/*.docx
+!tests/fixtures/**/*.pdf
+!tests/fixtures/**/*.odt
+
+# --- Banco de dados e backups -------------------------------
+*.sql.gz
+*.dump
+*.backup
+backups/
+pgdata/
+restic/
+
+# --- Logs e execução ----------------------------------------
+logs/
+*.log
+heartbeat*
+
+# --- Python --------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# --- Ferramentas de qualidade -------------------------------
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- Sistema operacional e editores --------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Temporários ----------------------------------------------
+tmp/
+temp/
+*.tmp

@@ -1,0 +1,12 @@
+# Normaliza finais de linha. O notebook de execução pode ser Windows,
+# e scripts com CRLF quebram em Linux/containers.
+* text=auto eol=lf
+
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+*.png  binary
+*.jpg  binary
+*.pdf  binary
+*.docx binary
+*.odt  binary
