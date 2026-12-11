@@ -220,6 +220,21 @@ class ClusterPostgres:
             f"{self.final_do_log()}"
         )
 
+    def parar(self) -> None:
+        """Para o servidor mantendo os dados (para simular o banco fora do ar)."""
+        self._rodar(
+            str(_executavel(self.binarios, "pg_ctl")),
+            "-D", str(self.dados), "-m", "fast", "-w", "-t", "30", "stop",
+        )  # fmt: skip
+
+    def religar(self) -> None:
+        """Sobe de novo um servidor parado por ``parar``."""
+        self._rodar(
+            str(_executavel(self.binarios, "pg_ctl")),
+            "-D", str(self.dados), "-l", str(self.log), "-w", "-t", "30", "start",
+        )  # fmt: skip
+        self._aguardar_conexao()
+
     def encerrar(self) -> None:
         pg_ctl = str(_executavel(self.binarios, "pg_ctl"))
         if self.dados.exists():
