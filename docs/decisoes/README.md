@@ -30,3 +30,6 @@ registro que substitui o anterior.
 | D-22 | [Execução local, vigia e exclusão mútua com fencing](d-22-execucao-local-e-fencing.md) | Aprovada com requisitos de implementação |
 | D-23 | [Verificação documental](d-23-verificacao-documental.md) | Aprovada |
 | D-24 | [Envios incertos e eventos do canal](d-24-envios-e-eventos-do-canal.md) | Aprovada |
+| D-25 | [Cluster PostgreSQL temporário para testes de integração](d-25-cluster-temporario-para-testes.md) | Aprovada |
+| D-26 | [PostgreSQL 16](d-26-postgresql-16.md) | Aprovada |
+| D-27 | [Validação da D-22 distribuída por etapa](d-27-validacao-da-d22-por-etapa.md) | Aprovada |

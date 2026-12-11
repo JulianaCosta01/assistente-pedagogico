@@ -6,7 +6,7 @@ escola, da sequência curricular, do histórico do que foi ministrado, dos
 materiais da professora e do calendário escolar. A IA sugere e organiza;
 a professora decide.
 
-> **Situação:** etapa 0 (preparação do projeto). Ainda não há funcionalidade.
+> **Situação:** etapa 1 (fundação do banco). Ainda não há funcionalidade para a professora.
 
 ## Princípios
 
@@ -19,7 +19,8 @@ a professora decide.
 
 ## Documentação
 
-A documentação técnica aprovada fica em [`docs/`](docs/).
+A documentação técnica aprovada fica em [`docs/`](docs/). Para preparar o banco e rodar
+os testes, veja [`docs/desenvolvimento-banco.md`](docs/desenvolvimento-banco.md).
 
 ## Estrutura
 
