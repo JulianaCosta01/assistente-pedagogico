@@ -1,0 +1,37 @@
+<!--
+  Modelo de configuração do WinSW para o Assistente Pedagógico (D-53).
+
+  O executável do WinSW NÃO faz parte do repositório: baixe o release oficial,
+  confira o checksum e renomeie para assistente.exe, ao lado deste arquivo
+  (instruções em docs/operacao.md). A senha do banco fica no arquivo .env da
+  pasta de trabalho, protegido pelo instalar.ps1; nunca neste XML.
+
+  Ao parar, o WinSW envia Ctrl+C ao processo: o serviço trata SIGINT como
+  desligamento gracioso (D-51). O WinSW reinicia em qualquer falha, sem olhar o
+  código de saída; as esperas crescentes limitam o efeito dos códigos 10, 12 e 14.
+-->
+<service>
+  <id>assistente-pedagogico</id>
+  <name>Assistente Pedagógico</name>
+  <description>Planejamento pedagógico semanal (serviço local).</description>
+
+  <executable>%BASE%\.venv\Scripts\assistente.exe</executable>
+  <arguments>executar</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="1 min" />
+  <onfailure action="restart" delay="5 min" />
+  <resetfailure>1 hour</resetfailure>
+
+  <stoptimeout>90 sec</stoptimeout>
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

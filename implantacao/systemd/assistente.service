@@ -1,0 +1,49 @@
+# Modelo de unidade do systemd para o Assistente Pedagógico (D-34, D-42, D-50, D-51).
+#
+# Instalação e ajustes: docs/operacao.md. Caminhos abaixo são os padrões
+# sugeridos; a senha do banco fica no EnvironmentFile, fora do repositório,
+# com permissão 600 e dono root.
+
+[Unit]
+Description=Assistente Pedagógico (planejamento semanal)
+Documentation=https://github.com/JulianaCosta01/assistente-pedagogico/blob/main/docs/operacao.md
+Wants=network-online.target
+After=network-online.target postgresql.service
+# Mais de 5 partidas em 15 minutos: o systemd desiste e a unidade fica em falha.
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=assistente
+Group=assistente
+WorkingDirectory=/var/lib/assistente
+EnvironmentFile=/etc/assistente/assistente.env
+ExecStart=/opt/assistente/.venv/bin/assistente executar
+
+# Reinício: só em falha. 10 (outra instância), 12 (schema incompatível) e
+# 14 (ambiente local inválido) não se resolvem sozinhos: não reiniciar.
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=10 12 14
+
+# READY=1 só chega depois da recuperação; a espera pelo banco é de até 300 s.
+TimeoutStartSec=360
+# Desligamento gracioso: até 30 s para os workers e 20 s de graça.
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=90
+# WATCHDOG=1 é enviado a cada ciclo completo do vigia (5 s); 60 s sem ele = travado.
+WatchdogSec=60
+
+# Isolamento
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/assistente
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
