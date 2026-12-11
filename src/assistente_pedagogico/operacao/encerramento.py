@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from assistente_pedagogico.banco.trava import TravaInstancia
 from assistente_pedagogico.operacao.inicializacao import CodigoSaida
@@ -107,6 +107,10 @@ class Encerramento:
         return self._encerramento_seguro(pedido)
 
     def _encerramento_seguro(self, pedido: PedidoDeEncerramento) -> int:
+        travamento = pedido.codigo is CodigoSaida.TRAVAMENTO
+        # A tarefa do componente travado é anotada antes de esperar os workers:
+        # o worker limpa ``tarefa_atual`` quando termina.
+        travada = self._tarefa_do_componente(pedido.componente) if travamento else None
         registrar_incidente(
             self._motor,
             pedido.codigo.name.lower(),
@@ -116,35 +120,61 @@ class Encerramento:
             timeout_s=self._timeout_incidente,
         )
         mortos = self._grupos.matar_todos()
-        terminaram = self.workers.aguardar(self._graca) if self.workers is not None else True
+        if self.workers is not None:
+            self.workers.aguardar(self._graca)
         liberadas: list[int] = []
-        if pedido.codigo is CodigoSaida.TRAVAMENTO and not terminaram:
-            liberadas = self._liberar_tarefas_de_workers_saudaveis(pedido.componente)
+        if travamento:
+            liberadas = self._liberar_tarefas_exceto(travada)
         self._trava.liberar()
         _log.error(
             "encerramento_seguro_concluido",
             codigo=int(pedido.codigo),
             subprocessos_mortos=mortos,
             tarefas_liberadas=liberadas,
+            tarefa_travada=travada,
         )
         return int(pedido.codigo)
 
-    def _liberar_tarefas_de_workers_saudaveis(self, travado: str | None) -> list[int]:
-        """D-46: só a tarefa do componente travado fica para contar travamento."""
-        liberadas: list[int] = []
-        if self.workers is None:
-            return liberadas
+    def _tarefa_do_componente(self, componente: str | None) -> int | None:
+        if self.workers is None or componente is None:
+            return None
         for worker in self.workers.workers:
-            tarefa = worker.tarefa_atual
-            if worker.fila.value == travado or tarefa is None:
+            if worker.fila.value == componente and worker.tarefa_atual is not None:
+                return worker.tarefa_atual.id
+        return None
+
+    def _liberar_tarefas_exceto(self, travada: int | None) -> list[int]:
+        """D-46: só a tarefa do componente travado fica para contar travamento.
+
+        Toda outra tarefa ainda ``executando`` nesta época volta para ``pronta``,
+        inclusive as que o worker interrompeu ao atender o pedido de parada.
+        """
+        liberadas: list[int] = []
+        try:
+            with self._motor.connect() as conexao:
+                ids = [
+                    int(linha[0])
+                    for linha in conexao.execute(
+                        text(
+                            "SELECT id FROM principal.tarefa "
+                            "WHERE estado = 'executando' AND epoca_dono = :epoca ORDER BY id"
+                        ),
+                        {"epoca": self._epoca},
+                    )
+                ]
+        except Exception as erro:
+            _log.warning("falha_ao_listar_tarefas_em_execucao", erro=type(erro).__name__)
+            return liberadas
+        for tarefa_id in ids:
+            if tarefa_id == travada:
                 continue
             try:
                 with self._motor.begin() as conexao:
-                    if repositorio.liberar_tarefa(conexao, tarefa.id, self._epoca):
-                        liberadas.append(tarefa.id)
+                    if repositorio.liberar_tarefa(conexao, tarefa_id, self._epoca):
+                        liberadas.append(tarefa_id)
             except Exception as erro:
                 _log.warning(
-                    "falha_ao_liberar_tarefa", tarefa_id=tarefa.id, erro=type(erro).__name__
+                    "falha_ao_liberar_tarefa", tarefa_id=tarefa_id, erro=type(erro).__name__
                 )
         return liberadas
 

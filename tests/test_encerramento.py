@@ -177,6 +177,33 @@ def test_travamento_penaliza_so_a_tarefa_travada(cenario: Cenario) -> None:
     assert tuple(incidente) == ("travamento", "geracao")
 
 
+def test_travamento_libera_tarefa_interrompida_por_worker_saudavel(cenario: Cenario) -> None:
+    """D-46: a tarefa que um worker saudável interrompeu ao parar não é penalizada."""
+    travada = cenario.criar("travada")
+    cooperativa = cenario.criar("cooperativa")
+    cenario.workers.iniciar()
+    assert cenario.comecou["travada"].wait(10)
+    assert cenario.comecou["cooperativa"].wait(10)
+
+    cenario.encerramento.solicitar(CodigoSaida.TRAVAMENTO, "geracao parada", "geracao")
+    assert cenario.encerramento.executar() == 20
+
+    assert cenario.situacao(travada) == ("executando", 1, 0)
+    assert cenario.situacao(cooperativa) == ("pronta", 0, 0)
+
+
+def test_travamento_fora_dos_workers_libera_todas(cenario: Cenario) -> None:
+    """Componente travado sem tarefa (o agendador): nenhuma tarefa é penalizada."""
+    cooperativa = cenario.criar("cooperativa")
+    cenario.workers.iniciar()
+    assert cenario.comecou["cooperativa"].wait(10)
+
+    cenario.encerramento.solicitar(CodigoSaida.TRAVAMENTO, "agendador parado", "agendador")
+    assert cenario.encerramento.executar() == 20
+
+    assert cenario.situacao(cooperativa) == ("pronta", 0, 0)
+
+
 def test_perda_da_epoca_nao_grava_nada(
     cenario: Cenario, cluster_provisionado: ClusterPostgres, banco_migrado: str, tmp_path: Path
 ) -> None:
