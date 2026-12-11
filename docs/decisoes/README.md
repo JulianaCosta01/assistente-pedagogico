@@ -47,3 +47,15 @@ registro que substitui o anterior.
 | D-39 | [Fuso horário pela base IANA, com `tzdata` no Windows](d-39-fuso-horario-iana.md) | Aprovada |
 | D-40 | [Barreira entre a recuperação e os workers](d-40-barreira-de-recuperacao.md) | Aprovada |
 | D-41 | [Encerramento de descendentes no Windows com Job Objects](d-41-job-objects-no-windows.md) | Aprovada |
+| D-42 | [Códigos de saída 13 e 14](d-42-codigos-de-saida-adicionais.md) | Aprovada |
+| D-43 | [Barreira de recuperação por construção](d-43-barreira-por-construcao.md) | Aprovada |
+| D-44 | [Procedimentos de recuperação extensíveis](d-44-procedimentos-de-recuperacao.md) | Aprovada |
+| D-45 | [Salto de relógio reexecuta a recuperação](d-45-gancho-de-salto.md) | Aprovada |
+| D-46 | [Encerramento por travamento penaliza só a tarefa travada](d-46-encerramento-por-travamento.md) | Aprovada |
+| D-47 | [Perda da trava e troca de época](d-47-perda-da-trava-e-troca-de-epoca.md) | Aprovada |
+| D-48 | [Catálogo de tipos de produção fixo no código](d-48-catalogo-de-tipos.md) | Aprovada |
+| D-49 | [Comando `assistente` com argparse](d-49-cli-com-argparse.md) | Aprovada |
+| D-50 | [Heartbeats persistidos e watchdog do sistema](d-50-heartbeats-e-watchdog.md) | Aprovada |
+| D-51 | [Sinais de desligamento](d-51-sinais-de-desligamento.md) | Aprovada |
+| D-52 | [Leitura da versão do schema pelo serviço](d-52-leitura-da-versao-do-schema.md) | Aprovada |
+| D-53 | [Serviço no Windows com WinSW](d-53-servico-no-windows.md) | Aprovada |
