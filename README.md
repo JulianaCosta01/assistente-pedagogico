@@ -6,7 +6,7 @@ escola, da sequência curricular, do histórico do que foi ministrado, dos
 materiais da professora e do calendário escolar. A IA sugere e organiza;
 a professora decide.
 
-> **Situação:** etapa 1 (fundação do banco). Ainda não há funcionalidade para a professora.
+> **Situação:** etapa 2B (operação e supervisão do serviço). Ainda não há funcionalidade para a professora.
 
 ## Princípios
 
@@ -20,12 +20,14 @@ a professora decide.
 ## Documentação
 
 A documentação técnica aprovada fica em [`docs/`](docs/). Para preparar o banco e rodar
-os testes, veja [`docs/desenvolvimento-banco.md`](docs/desenvolvimento-banco.md).
+os testes, veja [`docs/desenvolvimento-banco.md`](docs/desenvolvimento-banco.md). Para rodar e
+operar o serviço, veja [`docs/operacao.md`](docs/operacao.md).
 
 ## Estrutura
 
 ```
 src/assistente_pedagogico/   código da aplicação
 tests/                       testes automatizados
+implantacao/                 modelos de serviço (systemd e WinSW)
 docs/                        requisitos, arquitetura e decisões
 ```
