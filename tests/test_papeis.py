@@ -11,7 +11,8 @@ from assistente_pedagogico.banco.papeis import (
     PAPEL_SERVICO,
     provisionar,
 )
-from conftest import BANCO_TESTE, SENHAS_TESTE
+from conftest import BANCO_TESTE
+from suporte.bancos import SENHAS_TESTE
 from suporte.cluster_postgres import ClusterPostgres
 
 pytestmark = pytest.mark.integracao

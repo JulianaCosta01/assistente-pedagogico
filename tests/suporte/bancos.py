@@ -1,0 +1,76 @@
+"""Criação e remoção de bancos isolados por teste no cluster temporário."""
+
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from psycopg import sql
+from pydantic import SecretStr
+from sqlalchemy import URL
+
+from assistente_pedagogico.banco.papeis import (
+    PAPEIS_COM_LOGIN,
+    PAPEL_DONO,
+    SenhasPapeis,
+    provisionar,
+)
+from suporte.cluster_postgres import ClusterPostgres
+
+SENHAS_TESTE = SenhasPapeis(
+    migracao=SecretStr("migracao-ficticia"),
+    servico=SecretStr("servico-ficticio"),
+    retencao=SecretStr("retencao-ficticia"),
+)
+
+
+def url(cluster: ClusterPostgres, usuario: str, banco: str) -> URL:
+    """URL do SQLAlchemy para o cluster de teste (autenticação trust, sem senha)."""
+    return URL.create(
+        "postgresql+psycopg", username=usuario, host="127.0.0.1", port=cluster.porta, database=banco
+    )
+
+
+def _nome_unico(prefixo: str) -> str:
+    return f"{prefixo}_{uuid.uuid4().hex[:12]}"
+
+
+def remover_banco(cluster: ClusterPostgres, nome: str) -> None:
+    with cluster.conectar() as c:
+        c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome)))
+
+
+@contextmanager
+def banco_vazio(cluster: ClusterPostgres) -> Iterator[str]:
+    """Banco recém-provisionado, sem migrações."""
+    nome = _nome_unico("vazio")
+    with cluster.conectar() as c:
+        provisionar(c, nome, SENHAS_TESTE)
+    try:
+        yield nome
+    finally:
+        remover_banco(cluster, nome)
+
+
+@contextmanager
+def banco_a_partir_de_modelo(cluster: ClusterPostgres, modelo: str) -> Iterator[str]:
+    """Cópia de um banco-modelo já migrado (rápido: evita migrar a cada teste)."""
+    nome = _nome_unico("teste")
+    with cluster.conectar() as c:
+        c.execute(
+            sql.SQL("CREATE DATABASE {nome} TEMPLATE {modelo} OWNER {dono}").format(
+                nome=sql.Identifier(nome),
+                modelo=sql.Identifier(modelo),
+                dono=sql.Identifier(PAPEL_DONO),
+            )
+        )
+        c.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(nome)))
+        c.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(nome),
+                sql.SQL(", ").join(sql.Identifier(p) for p in PAPEIS_COM_LOGIN),
+            )
+        )
+    try:
+        yield nome
+    finally:
+        remover_banco(cluster, nome)
