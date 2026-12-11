@@ -78,10 +78,25 @@ class Runtime:
         self._instalar_sinais = instalar_sinais
         self.encerramento: Encerramento | None = None
         self.pronto = threading.Event()
+        self._trava_notificacao = threading.Lock()
+        self._parando = False
 
     @property
     def arquivo_heartbeat(self) -> Path:
         return self._config.pasta_dados / NOME_ARQUIVO_HEARTBEAT
+
+    def _alimentar_watchdog(self) -> None:
+        """Chamado pelo vigia após um ciclo completo; nunca depois de um pedido
+        de encerramento nem depois de ``STOPPING=1``."""
+        with self._trava_notificacao:
+            pedido = self.encerramento.pedido if self.encerramento is not None else None
+            if not self._parando and pedido is None:
+                self._notificar("WATCHDOG=1")
+
+    def _avisar_parada(self) -> None:
+        with self._trava_notificacao:
+            self._parando = True
+            self._notificar("STOPPING=1")
 
     def _pedir(self, codigo: CodigoSaida, motivo: str, componente: str | None = None) -> None:
         if self.encerramento is not None:
@@ -201,6 +216,7 @@ class Runtime:
             trava=trava,
             intervalo_trava_s=config.componentes["verificador_trava"].intervalo_s,
             ao_perder_trava=encerramento.parar_novas_operacoes,
+            ao_concluir=self._alimentar_watchdog,
         )
 
         restaurar_sinais: Callable[[], None] = lambda: None  # noqa: E731
@@ -218,7 +234,7 @@ class Runtime:
 
             encerramento.aguardar_pedido()
             parar_vigia.set()
-            self._notificar("STOPPING=1")
+            self._avisar_parada()
             codigo_final = encerramento.executar()
             agendador.aguardar(config.graca_encerramento_s)
             vigia.aguardar(config.graca_encerramento_s)

@@ -144,7 +144,9 @@ def test_sobe_registra_heartbeats_e_encerra_com_zero(
     assert rodando.runtime.encerramento is not None
     rodando.runtime.encerramento.solicitar(CodigoSaida.NORMAL, "teste")
     assert rodando.aguardar() == 0
-    assert notificacoes == ["READY=1", "STOPPING=1"]
+    assert notificacoes[0] == "READY=1"
+    assert notificacoes[-1] == "STOPPING=1"
+    assert set(notificacoes[1:-1]) == {"WATCHDOG=1"}
 
 
 def test_segunda_instancia_sai_com_10(

@@ -62,7 +62,12 @@ class Vigia:
         trava: TravaInstancia | None = None,
         intervalo_trava_s: float = 30.0,
         ao_perder_trava: Callable[[], None] | None = None,
+        ao_concluir: Callable[[], None] | None = None,
     ) -> None:
+        """``ao_concluir`` só é chamado depois de um ciclo inteiro bem-sucedido
+        (D-50): é por ele que o watchdog do sistema operacional é alimentado."""
+        self._ao_concluir = ao_concluir
+        self._falhou = False
         self._trava = trava
         self._intervalo_trava = intervalo_trava_s
         self._ao_perder_trava = ao_perder_trava
@@ -79,9 +84,13 @@ class Vigia:
         self._batimentos = batimentos
         self.arquivo_heartbeat = arquivo_heartbeat
         self._parar = parar
-        self._ao_falhar = ao_falhar
+        self._ao_falhar_externo = ao_falhar
         self._intervalo = intervalo_s
         self._thread = threading.Thread(target=self._laco, name=COMPONENTE, daemon=True)
+
+    def _ao_falhar(self, codigo: CodigoSaida, motivo: str, componente: str | None) -> None:
+        self._falhou = True  # depois de uma falha, o watchdog nunca mais é alimentado
+        self._ao_falhar_externo(codigo, motivo, componente)
 
     # --- etapas do ciclo ------------------------------------------------
 
@@ -177,6 +186,13 @@ class Vigia:
         except OSError as erro:
             _log.warning("vigia_falha_no_arquivo_de_heartbeat", erro=type(erro).__name__)
             return False
+        if self._falhou:
+            return False
+        if self._ao_concluir is not None:
+            try:
+                self._ao_concluir()
+            except Exception as erro:
+                _log.warning("vigia_falha_ao_alimentar_o_watchdog", erro=type(erro).__name__)
         return True
 
     # --- thread ---------------------------------------------------------

@@ -56,10 +56,9 @@ def _imprimir(dados: dict[str, Any]) -> None:
 
 
 def _notificador_padrao() -> Notificar:
-    def nada(_mensagem: str) -> None:
-        return None
+    from assistente_pedagogico.operacao import systemd
 
-    return nada
+    return systemd.notificar
 
 
 def comando_executar(notificar: Notificar | None = None) -> int:
