@@ -30,12 +30,15 @@ def criar(
     chave_idempotencia: str,
     parametros: dict[str, Any] | None = None,
     agendada_para: datetime | None = None,
+    valida_ate: datetime | None = None,
 ) -> int | None:
     """Cria a tarefa; devolve None se a chave de idempotência já existe."""
     linha = conexao.execute(
         text(
-            "INSERT INTO principal.tarefa (tipo, chave_idempotencia, parametros, agendada_para) "
-            "VALUES (:tipo, :chave, CAST(:parametros AS jsonb), COALESCE(:agendada_para, now())) "
+            "INSERT INTO principal.tarefa "
+            "       (tipo, chave_idempotencia, parametros, agendada_para, valida_ate) "
+            "VALUES (:tipo, :chave, CAST(:parametros AS jsonb), "
+            "        COALESCE(:agendada_para, now()), :valida_ate) "
             "ON CONFLICT (chave_idempotencia) DO NOTHING RETURNING id"
         ),
         {
@@ -43,6 +46,7 @@ def criar(
             "chave": chave_idempotencia,
             "parametros": json.dumps(parametros or {}),
             "agendada_para": agendada_para,
+            "valida_ate": valida_ate,
         },
     ).first()
     return None if linha is None else int(linha[0])
