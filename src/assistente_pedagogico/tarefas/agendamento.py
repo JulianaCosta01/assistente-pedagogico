@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, text
 from assistente_pedagogico.banco.epoca import eh_epoca_vencida
 from assistente_pedagogico.operacao.batimentos import Batimentos
 from assistente_pedagogico.operacao.logs import obter_logger
+from assistente_pedagogico.operacao.relogio import DetectorDeSalto
 from assistente_pedagogico.tarefas.tipos import RegistroDeTipos, criar_tarefa
 from assistente_pedagogico.tarefas.validade import ResultadoValidade, aplicar_validade
 
@@ -164,13 +165,19 @@ class Agendador:
         parar: threading.Event,
         ao_erro_fatal: Callable[[str, BaseException], None],
         intervalo_s: float,
+        detector: DetectorDeSalto | None = None,
+        ao_saltar: Callable[[float], None] | None = None,
     ) -> None:
+        """``ao_saltar`` recebe o tamanho do salto; a etapa 2B o usa para a
+        recuperação completa. O ciclo (materialização e validade) roda sempre."""
         self._registro = registro
         self._motor = motor
         self._batimentos = batimentos
         self._parar = parar
         self._ao_erro_fatal = ao_erro_fatal
         self._intervalo = intervalo_s
+        self._detector = detector
+        self._ao_saltar = ao_saltar
         self._thread = threading.Thread(target=self._laco, name=COMPONENTE, daemon=True)
 
     def ciclo(self) -> ResultadoCiclo:
@@ -190,6 +197,11 @@ class Agendador:
     def _laco(self) -> None:
         while not self._parar.is_set():
             self._batimentos.registrar(COMPONENTE)
+            salto = self._detector.verificar() if self._detector is not None else None
+            if salto is not None:
+                _log.warning("salto_de_relogio_detectado", salto_s=round(salto, 1))
+                if self._ao_saltar is not None:
+                    self._ao_saltar(salto)
             try:
                 self.ciclo()
             except Exception as erro:
