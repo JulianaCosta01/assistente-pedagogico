@@ -41,6 +41,18 @@ class ConfiguracaoBanco(BaseSettings):
         """URL do SQLAlchemy. A senha não aparece em ``str(url)``."""
         return _montar_url(self.host, self.porta, self.nome, self.usuario, self.senha)
 
+    def conninfo(self) -> str:
+        """Texto de conexão do psycopg, usado pela conexão dedicada da trava."""
+        from psycopg.conninfo import make_conninfo
+
+        return make_conninfo(
+            host=self.host,
+            port=self.porta,
+            dbname=self.nome,
+            user=self.usuario,
+            password=self.senha.get_secret_value(),
+        )
+
 
 class ConfiguracaoMigracao(BaseSettings):
     """Conexão usada apenas pelo procedimento de atualização (Alembic)."""
