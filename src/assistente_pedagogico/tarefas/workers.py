@@ -64,10 +64,15 @@ class Worker:
         self._ao_erro_fatal = ao_erro_fatal
         self._intervalo = intervalo_ocioso_s
         self._lease = lease
+        self.tarefa_atual: Tarefa | None = None  # lida pelo encerramento seguro (D-46)
         self._thread = threading.Thread(target=self._laco, name=f"worker-{fila}", daemon=True)
 
     def iniciar(self) -> None:
         self._thread.start()
+
+    @property
+    def ativo(self) -> bool:
+        return self._thread.is_alive()
 
     def aguardar(self, timeout_s: float) -> bool:
         """Espera o fim do laço. True se terminou dentro do prazo."""
@@ -108,6 +113,13 @@ class Worker:
 
     def _executar(self, tarefa: Tarefa) -> bool:
         """Executa uma tarefa. Devolve False se o worker deve parar."""
+        self.tarefa_atual = tarefa
+        try:
+            return self._executar_tarefa(tarefa)
+        finally:
+            self.tarefa_atual = None
+
+    def _executar_tarefa(self, tarefa: Tarefa) -> bool:
         definicao = self._registro.obter(tarefa.tipo)
         contexto = ContextoExecucao(
             motor=self._motor, epoca=self._epoca, cancelado=self._parar, batimento=self._batimento
