@@ -62,6 +62,7 @@ def reivindicar(
 
     Disponível: ``pronta`` e já agendada; ou ``executando`` com lease vencido
     ou com dono de época anterior (retomada imediata após troca de instância).
+    Tarefa vencida (``valida_ate`` no passado) nunca é reivindicada (RN-12).
     """
     filtro_tipo = "AND tipo IN :tipos" if tipos else ""
     consulta = text(
@@ -74,6 +75,7 @@ def reivindicar(
          WHERE id = (
                 SELECT id FROM principal.tarefa
                  WHERE agendada_para <= now()
+                   AND (valida_ate IS NULL OR valida_ate > now())
                    AND (estado = 'pronta'
                         OR (estado = 'executando'
                             AND (epoca_dono < :epoca OR lease_ate < now())))
