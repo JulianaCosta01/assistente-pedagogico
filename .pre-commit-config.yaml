@@ -25,6 +25,8 @@ repos:
         args: [--markdown-linebreak-ext=md]
       - id: mixed-line-ending
         args: [--fix=lf]
+        # .ps1 e .bat ficam com CRLF no checkout (.gitattributes)
+        exclude: '\.(ps1|bat)$'
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.0
