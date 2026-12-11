@@ -6,8 +6,6 @@ import threading
 import time
 from pathlib import Path
 
-import pytest
-
 from assistente_pedagogico.operacao.subprocessos import (
     GruposAtivos,
     ResultadoSubprocesso,
@@ -146,9 +144,6 @@ def test_matar_todos_encerra_subprocessos_em_andamento(tmp_path: Path) -> None:
     assert grupos.quantidade() == 0
 
 
-@pytest.mark.skipif(
-    os.name == "nt", reason="no Windows, netos de líder encerrado não são rastreáveis"
-)
 def test_neto_orfao_de_lider_encerrado_tambem_e_morto(tmp_path: Path) -> None:
     arquivo_pid = tmp_path / "neto.pid"
     lider_que_sai = """
