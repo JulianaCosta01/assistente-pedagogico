@@ -58,6 +58,28 @@ def criar_tabela_protegida(
     return f"principal.{nome}"
 
 
+class Escritor:
+    """Conexão do serviço que já assumiu a época e escreve com ela declarada."""
+
+    def __init__(self, cluster: ClusterPostgres, banco: str, papel: str = "app_assistente") -> None:
+        self.conexao = cluster.conectar(papel, banco)
+        self.conexao.execute("SELECT pg_advisory_lock(41020, 1)")
+        linha = self.conexao.execute("SELECT principal.assumir_epoca('teste')").fetchone()
+        assert linha is not None
+        self.epoca = int(linha[0])
+
+    def executar(
+        self, comando: str, parametros: tuple[object, ...] = ()
+    ) -> tuple[object, ...] | None:
+        with self.conexao.transaction():
+            self.conexao.execute("SELECT set_config('app.epoca', %s, true)", (str(self.epoca),))
+            cursor = self.conexao.execute(comando, parametros)
+            return cursor.fetchone() if cursor.description else None
+
+    def fechar(self) -> None:
+        self.conexao.close()
+
+
 def remover_banco(cluster: ClusterPostgres, nome: str) -> None:
     with cluster.conectar() as c:
         c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome)))
