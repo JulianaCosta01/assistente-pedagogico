@@ -107,3 +107,110 @@ def concluir(conexao: Connection, tarefa_id: int, epoca: int) -> bool:
         {"id": tarefa_id, "epoca": epoca},
     )
     return resultado.rowcount == 1
+
+
+# --------------------------------------------------------------------------
+# Tentativas, desligamento gracioso e quarentena (D-30, D-35)
+# --------------------------------------------------------------------------
+
+MOTIVO_QUARENTENA = "quarentena"
+LIMITE_TRAVAMENTOS = 2
+TAMANHO_MAXIMO_ERRO = 500
+
+
+@dataclass(frozen=True)
+class ResultadoRecuperacao:
+    retomadas: list[int]
+    em_quarentena: list[int]
+
+
+def falhar(
+    conexao: Connection,
+    tarefa_id: int,
+    epoca: int,
+    erro: str,
+    esperas: Sequence[timedelta],
+    max_execucoes: int,
+) -> str | None:
+    """Registra a falha de uma execução.
+
+    Se ainda houver execuções disponíveis, a tarefa volta a ``pronta`` depois da
+    espera correspondente (após a execução N, espera ``esperas[N-1]``). Depois da
+    última, fica ``falhou``. Devolve o novo estado, ou None se a tarefa não
+    pertence a esta época (nada é alterado).
+    """
+    if len(esperas) != max_execucoes - 1:
+        raise ValueError("é preciso uma espera para cada nova tentativa")
+    linha = conexao.execute(
+        text(
+            """
+            UPDATE principal.tarefa
+               SET estado = CASE WHEN tentativas >= :max THEN 'falhou' ELSE 'pronta' END,
+                   agendada_para = CASE WHEN tentativas >= :max THEN agendada_para
+                                        ELSE now() + (CAST(:esperas AS interval[]))[tentativas]
+                                   END,
+                   epoca_dono = NULL,
+                   lease_ate = NULL,
+                   erro = :erro
+             WHERE id = :id AND estado = 'executando' AND epoca_dono = :epoca
+            RETURNING estado
+            """
+        ),
+        {
+            "id": tarefa_id,
+            "epoca": epoca,
+            "max": max_execucoes,
+            "esperas": [f"{espera.total_seconds()} seconds" for espera in esperas] or ["0"],
+            "erro": erro[:TAMANHO_MAXIMO_ERRO],
+        },
+    ).first()
+    return None if linha is None else str(linha.estado)
+
+
+def liberar_leases(conexao: Connection, epoca: int) -> int:
+    """Desligamento gracioso: devolve as tarefas desta época para ``pronta``.
+
+    Não conta como travamento e não consome a execução interrompida (D-30, D-35).
+    """
+    resultado = conexao.execute(
+        text(
+            "UPDATE principal.tarefa "
+            "   SET estado = 'pronta', epoca_dono = NULL, lease_ate = NULL, "
+            "       tentativas = GREATEST(tentativas - 1, 0) "
+            " WHERE estado = 'executando' AND epoca_dono = :epoca"
+        ),
+        {"epoca": epoca},
+    )
+    return resultado.rowcount
+
+
+def recuperar_abandonadas(
+    conexao: Connection, epoca: int, limite_travamentos: int = LIMITE_TRAVAMENTOS
+) -> ResultadoRecuperacao:
+    """Recupera tarefas deixadas em ``executando`` por instâncias anteriores.
+
+    Só existe tarefa assim depois de encerramento abrupto: o desligamento
+    gracioso libera os leases antes de sair. Cada recuperação conta um
+    travamento; ao atingir o limite, a tarefa vai para quarentena (D-35).
+
+    Deve rodar na inicialização, antes de os workers começarem a reivindicar.
+    """
+    linhas = conexao.execute(
+        text(
+            """
+            UPDATE principal.tarefa
+               SET travamentos = travamentos + 1,
+                   estado = CASE WHEN travamentos + 1 >= :limite THEN 'falhou' ELSE 'pronta' END,
+                   erro = CASE WHEN travamentos + 1 >= :limite THEN :motivo ELSE erro END,
+                   epoca_dono = NULL,
+                   lease_ate = NULL
+             WHERE estado = 'executando' AND epoca_dono < :epoca
+            RETURNING id, estado
+            """
+        ),
+        {"epoca": epoca, "limite": limite_travamentos, "motivo": MOTIVO_QUARENTENA},
+    ).all()
+    return ResultadoRecuperacao(
+        retomadas=sorted(int(linha.id) for linha in linhas if linha.estado == "pronta"),
+        em_quarentena=sorted(int(linha.id) for linha in linhas if linha.estado == "falhou"),
+    )
