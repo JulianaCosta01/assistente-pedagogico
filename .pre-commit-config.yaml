@@ -1,0 +1,57 @@
+# Verificações automáticas antes de cada commit (D-17).
+# Instalação no clone local:  uv run pre-commit install
+# Execução manual em tudo:    uv run pre-commit run --all-files
+#
+# Os hooks de qualidade rodam via "uv run" para usar exatamente as
+# versões fixadas no uv.lock, sem duplicar versões aqui.
+
+default_install_hook_types: [pre-commit]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch      # D-18: commits só em branch de etapa
+        args: [--branch, main]
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks                 # varredura de segredos
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff (lint)
+        entry: uv run ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff (formatação)
+        entry: uv run ruff format --check --force-exclude
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy (tipos)
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pytest-rapido
+        name: pytest (testes rápidos, sem integração)
+        entry: uv run pytest -q -m "not integracao"
+        language: system
+        pass_filenames: false
+        always_run: true
