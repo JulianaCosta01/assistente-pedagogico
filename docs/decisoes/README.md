@@ -44,3 +44,6 @@ registro que substitui o anterior.
 | D-36 | [Verificação da versão do schema na inicialização](d-36-versao-do-schema.md) | Aprovada |
 | D-37 | [Integração com systemd e serviço do Windows](d-37-integracao-com-o-sistema-operacional.md) | Aprovada |
 | D-38 | [Limites e intervalos configuráveis](d-38-configuracao-do-runtime.md) | Aprovada |
+| D-39 | [Fuso horário pela base IANA, com `tzdata` no Windows](d-39-fuso-horario-iana.md) | Aprovada |
+| D-40 | [Barreira entre a recuperação e os workers](d-40-barreira-de-recuperacao.md) | Aprovada |
+| D-41 | [Encerramento de descendentes no Windows com Job Objects](d-41-job-objects-no-windows.md) | Aprovada |
